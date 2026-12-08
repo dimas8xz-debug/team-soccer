@@ -52,6 +52,11 @@ export function createWorld(random) {
         kickAnim: 0,
         runPhase: random() * 6,
         speed: 0,
+        /** Per-player gait, so no two players move like the same robot: run-cadence
+            multiplier, arm-swing size, and idle phase. Visual only — no physics. */
+        stride: 0.88 + random() * 0.27,
+        armAmp: 0.9 + random() * 0.25,
+        idlePhase: random() * Math.PI * 2,
       });
     }
   }
@@ -432,10 +437,25 @@ export function createWorld(random) {
       state.goalTimer -= dt;
       updateParticles(dt);
       for (const p of players) {
-        p.vx *= Math.max(0, 1 - 6 * dt);
-        p.vy *= Math.max(0, 1 - 6 * dt);
+        if (p.team === state.goalTeam && dist(p.x, p.y, ball.x, ball.y) > 70) {
+          // Celebration run: teammates hurry toward the goal to join the scorer,
+          // then jump in place once they arrive. Positions reset at kickoff, so
+          // this is a visual flourish with no effect on play.
+          steer(p, ball.x, ball.y, PLAYER.aiSpeed, dt);
+        } else {
+          p.vx *= Math.max(0, 1 - 6 * dt);
+          p.vy *= Math.max(0, 1 - 6 * dt);
+        }
         p.x += p.vx * dt;
         p.y += p.vy * dt;
+        p.x = clamp(p.x, PITCH.x + PLAYER_R, PITCH.x + PITCH.width - PLAYER_R);
+        p.y = clamp(p.y, PITCH.y + PLAYER_R, PITCH.y + PITCH.height - PLAYER_R);
+        p.speed = Math.hypot(p.vx, p.vy);
+        if (p.speed > 20) {
+          p.faceX = p.vx / p.speed;
+          p.faceY = p.vy / p.speed;
+          p.runPhase += p.speed * dt * 0.045 * p.stride;
+        }
       }
       if (state.goalTimer <= 0) {
         state.kickoffTeam = state.goalTeam === 'red' ? 'blue' : 'red';
@@ -503,7 +523,7 @@ export function createWorld(random) {
         p.faceX = p.vx / p.speed;
         p.faceY = p.vy / p.speed;
       }
-      if (p.speed > 20) p.runPhase += p.speed * dt * 0.045;
+      if (p.speed > 20) p.runPhase += p.speed * dt * 0.045 * p.stride;
     }
 
     separatePlayers();

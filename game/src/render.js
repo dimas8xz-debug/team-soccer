@@ -2,7 +2,7 @@
 // is scaled to fit the window and centred, the margin filled with the backdrop colour. Canvas
 // shapes and text for the pitch, players, ball, HUD and panels. Text that holds a number is
 // rebuilt only when the number changes, so a frame allocates nothing.
-import { BALL_R, CENTRE, FIELD, FONT, GOAL, MATCH_SECONDS, PALETTE, PITCH, PLAYER_R, TEAMS } from './config.js';
+import { BALL_R, CENTRE, FIELD, FONT, GOAL, MATCH_SECONDS, PALETTE, PITCH, PLAYER, PLAYER_R, TEAMS } from './config.js';
 import { createRandom } from './random.js';
 
 export const SCREEN_TITLE = 'title';
@@ -139,7 +139,7 @@ export function createRenderer(canvas) {
     const s = standsCanvas.getContext('2d');
     const rnd = createRandom(20261209);
     const skins = ['#f0c08a', '#e0ac69', '#c68642', '#8d5524', '#f6d5a0'];
-    const shirts = ['#f2c94c', '#e63946', '#5b8cff', '#f8fafc', '#ff8c42', '#3cb54e', '#b565d8', '#e2e8f0', '#f472b6', '#22d3ee'];
+    const shirts = ['#f2c94c', '#e63946', '#5b8cff', '#f8fafc', '#ff8c42', '#3cb54e', '#b565d8', '#e2e8f0', '#f472b6', '#22d3ee', '#f97316', '#84cc16'];
     const tierColors = ['#22303e', '#1b2632', '#263444', '#1e2a38', '#283748'];
 
     // One side of stands in the side margin: roof along the outer edge, five tiers of
@@ -190,6 +190,30 @@ export function createRenderer(canvas) {
             s.moveTo(sx + 2.4, y + 2);
             s.lineTo(sx + 4, y - 3);
             s.stroke();
+          }
+          const variety = rnd();
+          if (variety < 0.06) {
+            // A cap: a coloured half-circle on the head.
+            s.fillStyle = shirts[(rnd() * shirts.length) | 0];
+            s.beginPath();
+            s.arc(sx, y - 1.6, 2.2, Math.PI, 0);
+            s.fill();
+            s.fillRect(sx - 2.2, y - 1.6, 4.4, 1);
+          } else if (variety < 0.09) {
+            // A little flag on a stick, waved above the crowd.
+            s.strokeStyle = '#d1d5db';
+            s.lineWidth = 1;
+            s.beginPath();
+            s.moveTo(sx + 3, y + 2);
+            s.lineTo(sx + 3, y - 7);
+            s.stroke();
+            s.fillStyle = shirts[(rnd() * shirts.length) | 0];
+            s.beginPath();
+            s.moveTo(sx + 3, y - 7);
+            s.lineTo(sx + 8, y - 5.4);
+            s.lineTo(sx + 3, y - 3.8);
+            s.closePath();
+            s.fill();
           }
         }
       }
@@ -293,7 +317,7 @@ export function createRenderer(canvas) {
     context.drawImage(grassCanvas, PITCH.x, PITCH.y);
     // Floodlight falloff: brighter in the middle, gently darker toward the edges.
     const light = context.createRadialGradient(CENTRE.x, CENTRE.y, 80, CENTRE.x, CENTRE.y, 720);
-    light.addColorStop(0, 'rgba(255,255,240,0.11)');
+    light.addColorStop(0, 'rgba(255,255,240,0.13)');
     light.addColorStop(1, 'rgba(0,0,0,0)');
     context.fillStyle = light;
     context.fillRect(PITCH.x, PITCH.y, PITCH.width, PITCH.height);
@@ -327,6 +351,13 @@ export function createRenderer(canvas) {
     edgeShade(PITCH.x + PITCH.width - 46, PITCH.y, 46, PITCH.height, eg);
     // The stadium: tiered stands with seated spectators, roof, fence and floodlight masts.
     context.drawImage(standsCanvas, 0, 0);
+    // Soft vignette over the field: the corners fall gently darker so the pitch reads
+    // as a lit bowl under the floodlights, not a flat board.
+    const vig = context.createRadialGradient(CENTRE.x, CENTRE.y, 300, CENTRE.x, CENTRE.y, 780);
+    vig.addColorStop(0, 'rgba(0,0,0,0)');
+    vig.addColorStop(1, 'rgba(0,0,0,0.10)');
+    context.fillStyle = vig;
+    context.fillRect(0, 0, FIELD.width, FIELD.height);
     // Ad boards: top (beside the scoreboard) and full-width bottom.
     const boards = ['TEAM SOCCER', 'MAKE.FUN', 'NUSANTARA', 'GOOOL!', 'SEPAK BOLA', '⚽'];
     const boardColors = ['#123a5c', '#5b21b6', '#b45309', '#166534', '#7f1d1d', '#0f766e'];
@@ -347,25 +378,75 @@ export function createRenderer(canvas) {
     for (let i = 0; i < 4; i += 1) {
       adBoard(PITCH.x + i * botSeg, 664, botSeg - 4, boards[(i + 2) % boards.length], boardColors[(i + 2) % boardColors.length]);
     }
-    // Goals (nets) behind each goal line.
+    // Goals: real goal frames, not just white lines. Each goal is a net box behind its
+    // goal line: a dark interior with depth shading, a cross-hatched mesh, white posts
+    // and a crossbar along the mouth with shadows, so the goal reads as a 3D frame.
     for (const side of [-1, 1]) {
       const gx = side === -1 ? PITCH.x - GOAL.depth : PITCH.x + PITCH.width;
-      context.fillStyle = 'rgba(255,255,255,0.10)';
+      const gx2 = side === -1 ? PITCH.x : PITCH.x + PITCH.width;
+      // Soft shadow of the frame on the ground, thrown toward the bottom-right.
+      context.fillStyle = 'rgba(0,0,0,0.22)';
+      context.fillRect(gx + 2, MOUTH_TOP + 3, GOAL.depth, GOAL.mouth);
+      // Net interior: darker at the back wall so the box has depth.
+      const netGrad = context.createLinearGradient(gx, 0, gx2, 0);
+      if (side === -1) {
+        netGrad.addColorStop(0, 'rgba(10,40,18,0.55)');
+        netGrad.addColorStop(1, 'rgba(20,70,32,0.18)');
+      } else {
+        netGrad.addColorStop(0, 'rgba(20,70,32,0.18)');
+        netGrad.addColorStop(1, 'rgba(10,40,18,0.55)');
+      }
+      context.fillStyle = netGrad;
       context.fillRect(gx, MOUTH_TOP, GOAL.depth, GOAL.mouth);
-      context.strokeStyle = PALETTE.net;
+      // Mesh: vertical + horizontal grid, plus a diagonal cross-hatch for depth.
+      context.strokeStyle = 'rgba(255,255,255,0.55)';
       context.lineWidth = 1;
-      for (let gy = MOUTH_TOP + 15; gy < MOUTH_BOTTOM; gy += 15) {
+      for (let gy = MOUTH_TOP + 12; gy < MOUTH_BOTTOM; gy += 12) {
         context.beginPath();
         context.moveTo(gx, gy);
         context.lineTo(gx + GOAL.depth, gy);
         context.stroke();
       }
-      for (let gx2 = gx + 8; gx2 < gx + GOAL.depth; gx2 += 8) {
+      for (let nx = gx + 7; nx < gx + GOAL.depth; nx += 7) {
         context.beginPath();
-        context.moveTo(gx2, MOUTH_TOP);
-        context.lineTo(gx2, MOUTH_BOTTOM);
+        context.moveTo(nx, MOUTH_TOP);
+        context.lineTo(nx, MOUTH_BOTTOM);
         context.stroke();
       }
+      context.strokeStyle = 'rgba(255,255,255,0.28)';
+      for (let gy = MOUTH_TOP - GOAL.depth; gy < MOUTH_BOTTOM; gy += 12) {
+        context.beginPath();
+        context.moveTo(gx, gy);
+        context.lineTo(gx + GOAL.depth, gy + GOAL.depth);
+        context.stroke();
+        context.beginPath();
+        context.moveTo(gx, gy + GOAL.depth);
+        context.lineTo(gx + GOAL.depth, gy);
+        context.stroke();
+      }
+      // Back wall and side edges of the net, drawn a touch brighter.
+      context.strokeStyle = 'rgba(255,255,255,0.85)';
+      context.lineWidth = 2;
+      context.beginPath();
+      context.moveTo(gx, MOUTH_TOP);
+      context.lineTo(gx, MOUTH_BOTTOM);
+      context.stroke();
+      context.strokeStyle = 'rgba(255,255,255,0.45)';
+      context.lineWidth = 1.5;
+      context.beginPath();
+      context.moveTo(gx, MOUTH_TOP);
+      context.lineTo(gx2, MOUTH_TOP);
+      context.moveTo(gx, MOUTH_BOTTOM);
+      context.lineTo(gx2, MOUTH_BOTTOM);
+      context.stroke();
+      // Crossbar: a thick white bar along the mouth on the goal line, with a shadow.
+      context.fillStyle = 'rgba(0,0,0,0.30)';
+      context.fillRect(gx2 - 2 + 2, MOUTH_TOP - 2 + 3, 6, GOAL.mouth + 4);
+      context.fillStyle = '#f8fafc';
+      context.fillRect(gx2 - 2, MOUTH_TOP - 2, 5, GOAL.mouth + 4);
+      context.strokeStyle = 'rgba(0,0,0,0.35)';
+      context.lineWidth = 1;
+      context.strokeRect(gx2 - 2, MOUTH_TOP - 2, 5, GOAL.mouth + 4);
     }
     // White markings: each line is stroked twice (dark underlay, then white) so it stays
     // crisp against the grass.
@@ -430,48 +511,110 @@ export function createRenderer(canvas) {
         context.arc(cx, cy, 18, a0, a0 + Math.PI / 2);
       }
     });
-    // Posts.
-    context.fillStyle = PALETTE.white;
+    // Posts: chunky white cylinders with a dark outline and a drop shadow.
     for (const [px, py] of [
       [PITCH.x, MOUTH_TOP], [PITCH.x, MOUTH_BOTTOM],
       [PITCH.x + PITCH.width, MOUTH_TOP], [PITCH.x + PITCH.width, MOUTH_BOTTOM],
     ]) {
+      context.fillStyle = 'rgba(0,0,0,0.35)';
       context.beginPath();
-      context.arc(px, py, GOAL.post, 0, Math.PI * 2);
+      context.arc(px + 2, py + 3, GOAL.post + 1.5, 0, Math.PI * 2);
+      context.fill();
+      context.fillStyle = PALETTE.white;
+      context.beginPath();
+      context.arc(px, py, GOAL.post + 1.5, 0, Math.PI * 2);
+      context.fill();
+      context.strokeStyle = 'rgba(0,0,0,0.4)';
+      context.lineWidth = 1.2;
+      context.stroke();
+      context.fillStyle = 'rgba(255,255,255,0.85)';
+      context.beginPath();
+      context.arc(px - 1.5, py - 1.5, 2, 0, Math.PI * 2);
       context.fill();
     }
   }
 
+  // Ball roll: the pentagon pattern turns as the ball travels, so it reads as rolling
+  // rather than sliding. Teleports (kickoff resets) do not spin it.
+  let rollAngle = 0;
+  let prevBallX = null;
+  let prevBallY = null;
+
   function drawBall(state) {
     const ball = state.ball;
-    context.fillStyle = 'rgba(0,0,0,0.34)';
+    const speed = Math.hypot(ball.vx, ball.vy);
+    if (prevBallX !== null) {
+      const moved = Math.hypot(ball.x - prevBallX, ball.y - prevBallY);
+      if (moved < 100) rollAngle += (moved / BALL_R) * (ball.x >= prevBallX ? 1 : -1);
+    }
+    prevBallX = ball.x;
+    prevBallY = ball.y;
+    // Shadow: offset toward the bottom-right, stretched along the ball's motion when
+    // it flies, so a hard shot reads as lifting off the grass.
+    const stretch = 1 + Math.min(speed, 700) / 1400;
+    const shadowAngle = speed > 60 ? Math.atan2(ball.vy, ball.vx) : 0;
+    context.save();
+    context.translate(ball.x + 4, ball.y + 7);
+    context.rotate(shadowAngle);
+    context.scale(stretch, 1);
+    context.fillStyle = 'rgba(0,0,0,0.20)';
     context.beginPath();
-    context.ellipse(ball.x + 4, ball.y + 6, BALL_R + 1, BALL_R * 0.6, 0, 0, Math.PI * 2);
+    context.ellipse(0, 0, BALL_R + 3, (BALL_R + 3) * 0.62, 0, 0, Math.PI * 2);
     context.fill();
-    context.fillStyle = PALETTE.ball;
+    context.fillStyle = 'rgba(0,0,0,0.38)';
+    context.beginPath();
+    context.ellipse(0, 0, BALL_R, BALL_R * 0.62, 0, 0, Math.PI * 2);
+    context.fill();
+    context.restore();
+    // The ball: white with a soft rim, a black centre pentagon and five pentagon
+    // patches around it that turn with the roll, like a real match ball.
+    const baseGrad = context.createRadialGradient(ball.x - 4, ball.y - 5, 2, ball.x, ball.y, BALL_R + 1);
+    baseGrad.addColorStop(0, '#ffffff');
+    baseGrad.addColorStop(0.7, '#eef2f5');
+    baseGrad.addColorStop(1, '#c3ccd4');
+    context.fillStyle = baseGrad;
     context.beginPath();
     context.arc(ball.x, ball.y, BALL_R, 0, Math.PI * 2);
     context.fill();
-    context.strokeStyle = 'rgba(255,255,255,0.9)';
-    context.lineWidth = 2;
+    context.strokeStyle = 'rgba(0,0,0,0.45)';
+    context.lineWidth = 1.2;
     context.stroke();
-    context.strokeStyle = 'rgba(0,0,0,0.35)';
-    context.lineWidth = 1;
-    context.beginPath();
-    context.arc(ball.x, ball.y, BALL_R - 1, 0, Math.PI * 2);
-    context.stroke();
-    // Pentagon dots, turning slowly as the ball rolls.
-    const angle = ball.x * 0.03 + ball.y * 0.02;
-    context.fillStyle = PALETTE.ballDark;
-    context.beginPath();
-    context.arc(ball.x, ball.y, 2.6, 0, Math.PI * 2);
-    context.fill();
-    for (let i = 0; i < 4; i += 1) {
-      const a = angle + (i * Math.PI) / 2;
+    function pentagon(cx, cy, r, rot) {
       context.beginPath();
-      context.arc(ball.x + Math.cos(a) * 6.4, ball.y + Math.sin(a) * 6.4, 1.8, 0, Math.PI * 2);
+      for (let i = 0; i < 5; i += 1) {
+        const a = rot + (i * Math.PI * 2) / 5 - Math.PI / 2;
+        const px = cx + Math.cos(a) * r;
+        const py = cy + Math.sin(a) * r;
+        if (i === 0) context.moveTo(px, py);
+        else context.lineTo(px, py);
+      }
+      context.closePath();
+    }
+    context.fillStyle = PALETTE.ballDark;
+    pentagon(ball.x, ball.y, 4.6, rollAngle);
+    context.fill();
+    for (let i = 0; i < 5; i += 1) {
+      const a = rollAngle + (i * Math.PI * 2) / 5;
+      const px = ball.x + Math.cos(a) * (BALL_R - 1.5);
+      const py = ball.y + Math.sin(a) * (BALL_R - 1.5);
+      pentagon(px, py, 3.4, a + 0.6);
       context.fill();
     }
+    // Seams from the centre pentagon to the patches.
+    context.strokeStyle = 'rgba(31,41,55,0.5)';
+    context.lineWidth = 1;
+    for (let i = 0; i < 5; i += 1) {
+      const a = rollAngle + (i * Math.PI * 2) / 5;
+      context.beginPath();
+      context.moveTo(ball.x + Math.cos(a) * 4.6, ball.y + Math.sin(a) * 4.6);
+      context.lineTo(ball.x + Math.cos(a) * (BALL_R - 4), ball.y + Math.sin(a) * (BALL_R - 4));
+      context.stroke();
+    }
+    // Glossy highlight, top-left where the floodlights are.
+    context.fillStyle = 'rgba(255,255,255,0.75)';
+    context.beginPath();
+    context.ellipse(ball.x - 4.5, ball.y - 5, 3.4, 2.2, -0.6, 0, Math.PI * 2);
+    context.fill();
   }
 
   // A top-down human footballer, not a dot: head with hair and skin, shirt with a
@@ -491,31 +634,49 @@ export function createRenderer(canvas) {
     const skin = SKINS[p.num % SKINS.length];
     const hair = HAIRS[(p.num * 2 + (p.team === 'blue' ? 1 : 0)) % HAIRS.length];
     const running = p.speed > 40;
+    const sprinting = p.speed > 300;
     const kicking = p.kickAnim > 0;
     const kickProgress = kicking ? 1 - p.kickAnim / 0.28 : 0;
     const celebrating = state.phase === 'goal' && p.team === state.goalTeam;
-    const breath = Math.sin(state.elapsed * 2.2 + p.num * 1.3);
-    const bob = running ? Math.sin(p.runPhase) * 2 : breath * 0.8;
-    const jumpY = celebrating ? -Math.abs(Math.sin(state.goalTimer * 7)) * 12 : 0;
+    const disappointed = state.phase === 'goal' && p.team !== state.goalTeam;
+    const idle = !running && !kicking && !celebrating;
+    // Per-player gait: stride length and arm swing grow with speed, so a sprint reads
+    // as a sprint — wide steps, hard arm pump — not just a faster walk.
+    const speedF = Math.min(p.speed / PLAYER.sprintSpeed, 1);
+    const breath = Math.sin(state.elapsed * 2.2 + (p.idlePhase || 0));
+    const bob = running ? Math.sin(p.runPhase) * (1.5 + speedF * 1.5) : breath * 0.8;
+    const jumpY = celebrating ? -Math.abs(Math.sin(state.goalTimer * 6)) * 18 : 0;
     const oy = p.y + bob * 0.4 + jumpY;
     const angle = Math.atan2(p.faceY, p.faceX) + Math.PI / 2;
     const shoe = '#1f2937';
 
-    // Soft shadow on the grass (stays on the ground when the player jumps).
-    context.fillStyle = 'rgba(0,0,0,0.22)';
+    // Soft two-layer shadow on the grass (stays on the ground when the player jumps,
+    // and shrinks a little with the jump so the leap reads as height).
+    const shadowScale = celebrating ? 1 - Math.abs(jumpY) / 48 : 1;
+    context.fillStyle = 'rgba(0,0,0,0.12)';
     context.beginPath();
-    context.ellipse(p.x + 2, p.y + 13, celebrating ? 12 : 14, 6.5, 0, 0, Math.PI * 2);
+    context.ellipse(p.x + 3, p.y + 14, 18 * shadowScale, 8.5 * shadowScale, 0, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = 'rgba(0,0,0,0.30)';
+    context.beginPath();
+    context.ellipse(p.x + 3, p.y + 14, 13.5 * shadowScale, 6 * shadowScale, 0, 0, Math.PI * 2);
     context.fill();
 
     // Local space: facing is -Y (up), so the head leads and the feet trail behind.
     context.save();
     context.translate(p.x, oy);
     context.rotate(angle);
+    // Idle players shift their weight foot to foot, like a player waiting for the ball.
+    if (idle && state.phase === 'play') {
+      context.translate(Math.sin(state.elapsed * 2.6 + p.num * 1.3) * 1.4, 0);
+    }
 
     // Legs: socks from the hips down, dark shoes at the feet. Running feet alternate
-    // forward and back along the facing axis; a kick swings one foot forward.
-    const legSwing = running ? Math.sin(p.runPhase) * 5 : 0;
+    // forward and back along the facing axis — wider and harder at sprint pace; a kick
+    // swings one foot right through; idle players take small ready steps in place.
+    const legSwing = running ? Math.sin(p.runPhase) * (4 + speedF * 6) : 0;
     const kickSwing = kicking ? Math.sin(kickProgress * Math.PI) : 0;
+    const stepSway = idle ? Math.sin(state.elapsed * 2.6 + p.num * 1.3) : 0;
     function leg(side, ankleY) {
       const hipX = side * 5;
       context.strokeStyle = socks;
@@ -531,17 +692,18 @@ export function createRenderer(canvas) {
       context.fill();
     }
     if (celebrating) {
-      leg(-1, 17);
-      leg(1, 17);
+      // Legs tucked under the jump.
+      leg(-1, 15);
+      leg(1, 15);
     } else if (kicking) {
-      leg(1, 17 - 14 * kickSwing);
+      leg(1, 17 - 18 * kickSwing);
       leg(-1, 17);
     } else if (running) {
       leg(-1, 17 + legSwing);
       leg(1, 17 - legSwing);
     } else {
-      leg(-1, 17 + breath * 0.5);
-      leg(1, 17 - breath * 0.5);
+      leg(-1, 17 + stepSway * 2);
+      leg(1, 17 - stepSway * 2);
     }
     context.lineCap = 'butt';
 
@@ -552,6 +714,14 @@ export function createRenderer(canvas) {
     context.strokeStyle = 'rgba(0,0,0,0.25)';
     context.lineWidth = 1;
     context.stroke();
+
+    // Lean and twist: sprinters hunch forward into the run, and the upper body
+    // rotates through a kick — torso, arms and head move as one unit.
+    const lean = (sprinting ? 4 : speedF * 2.5) + kickSwing * 2;
+    const twist = kicking ? (kickProgress - 0.5) * 0.45 : 0;
+    context.save();
+    context.translate(0, -lean);
+    context.rotate(twist);
 
     // Torso: the team shirt, with a white collar.
     context.fillStyle = shirt;
@@ -566,23 +736,29 @@ export function createRenderer(canvas) {
     context.arc(0, -6, 4, 0.15 * Math.PI, 0.85 * Math.PI);
     context.stroke();
 
-    // Arms: shirt sleeves, then skin forearms. They swing against the legs while
+    // Arms: shirt sleeves, then skin forearms. They pump hard against the legs while
     // running, stretch out on a kick, and rise high in a goal celebration.
-    const armSwing = running ? Math.sin(p.runPhase) * 5 : 0;
+    const armSwing = running ? Math.sin(p.runPhase) * (4 + speedF * 5) * (p.armAmp || 1) : 0;
     function arm(side) {
       const sx = side * 11;
       const sy = -3;
       let hx;
       let hy;
       if (celebrating) {
-        hx = side * 13;
-        hy = -18;
+        // Arms thrown wide and waving.
+        hx = side * 16;
+        hy = -22 + Math.sin(state.elapsed * 9 + side * 1.6) * 3;
       } else if (kicking) {
-        hx = side * 18;
+        // Arms flung wide for balance.
+        hx = side * 20;
         hy = -2;
       } else if (running) {
         hx = side * 14;
         hy = 3 + (side < 0 ? -armSwing : armSwing);
+      } else if (disappointed) {
+        // Beaten team: arms hang at the sides.
+        hx = side * 13;
+        hy = 9;
       } else {
         hx = side * 14;
         hy = 6 + breath * 0.6;
@@ -608,6 +784,9 @@ export function createRenderer(canvas) {
     arm(1);
 
     // Head: skin, with hair covering everything but the face wedge at the front.
+    // Idle players glance left and right, watching the game — the face wedge and the
+    // eyes turn with the look, so the head reads as alive, not painted on.
+    const look = idle ? Math.sin(state.elapsed * 0.9 + (p.idlePhase || 0)) * 0.55 : 0;
     context.fillStyle = skin;
     context.beginPath();
     context.arc(0, -11, 6, 0, Math.PI * 2);
@@ -618,10 +797,19 @@ export function createRenderer(canvas) {
     context.strokeStyle = hair;
     context.lineWidth = 4.5;
     context.beginPath();
-    context.arc(0, -11, 6, -Math.PI / 2 + 1.05, -Math.PI / 2 + Math.PI * 2 - 1.05);
+    context.arc(0, -11, 6, -Math.PI / 2 + 1.05 + look, -Math.PI / 2 + Math.PI * 2 - 1.05 + look);
     context.stroke();
+    // Eyes: two dots in the face wedge, following the look.
+    context.fillStyle = 'rgba(20,20,25,0.85)';
+    for (const side of [-1, 1]) {
+      const ea = -Math.PI / 2 + side * 0.34 + look;
+      context.beginPath();
+      context.arc(Math.cos(ea) * 3.8, -11 + Math.sin(ea) * 3.8, 1.1, 0, Math.PI * 2);
+      context.fill();
+    }
 
-    context.restore();
+    context.restore(); // end of the leaned / twisted upper body
+    context.restore(); // end of the figure transform
 
     // Shirt number, kept upright so it always reads.
     text(String(p.num), p.x, oy + 4.5, 12, shirtDark, 'center', 'bold');
@@ -650,6 +838,74 @@ export function createRenderer(canvas) {
       context.fillRect(pt.x - pt.size / 2, pt.y - pt.size / 2, pt.size, pt.size * 0.7);
     }
     context.globalAlpha = 1;
+  }
+
+  // Cheering crowd: when a goal is scored, fans in both stands leap up and wave
+  // their arms in a travelling wave, so the stadium erupts with the goal.
+  const CHEER_FANS = (() => {
+    const rnd = createRandom(20261210);
+    const fans = [];
+    const cheerSkins = ['#f0c08a', '#e0ac69', '#c68642', '#8d5524', '#f6d5a0'];
+    const cheerShirts = ['#f2c94c', '#e63946', '#5b8cff', '#f8fafc', '#ff8c42', '#3cb54e', '#b565d8', '#f472b6', '#22d3ee'];
+    for (const side of [0, 1]) {
+      for (let y = 84; y < 648; y += 9) {
+        if (rnd() < 0.3) continue;
+        fans.push({
+          x: side === 0 ? 14 + rnd() * 48 : FIELD.width - 14 - rnd() * 48,
+          y: y + (rnd() - 0.5) * 4,
+          skin: cheerSkins[(rnd() * cheerSkins.length) | 0],
+          shirt: cheerShirts[(rnd() * cheerShirts.length) | 0],
+          phase: rnd() * Math.PI * 2,
+          flag: rnd() < 0.06,
+        });
+      }
+    }
+    return fans;
+  })();
+
+  function drawCheer(state) {
+    const wave = state.goalTimer; // counts down from GOAL_PAUSE, so the wave travels as it falls
+    for (const fan of CHEER_FANS) {
+      const lift = Math.abs(Math.sin(wave * 7 + fan.phase));
+      const armWave = Math.sin(wave * 9 + fan.phase) * 0.6;
+      const hy = fan.y - lift * 4;
+      // Body, slightly larger than the seated fans: the crowd is on its feet.
+      context.fillStyle = fan.shirt;
+      context.beginPath();
+      context.arc(fan.x, hy + 3, 3.4, 0, Math.PI * 2);
+      context.fill();
+      // Head.
+      context.fillStyle = fan.skin;
+      context.beginPath();
+      context.arc(fan.x, hy - 1, 2.5, 0, Math.PI * 2);
+      context.fill();
+      // Raised arms, waving.
+      context.strokeStyle = fan.skin;
+      context.lineWidth = 1.6;
+      context.lineCap = 'round';
+      context.beginPath();
+      context.moveTo(fan.x - 2.6, hy + 2);
+      context.lineTo(fan.x - 5, hy - 4 - lift * 2 + armWave);
+      context.moveTo(fan.x + 2.6, hy + 2);
+      context.lineTo(fan.x + 5, hy - 4 - lift * 2 - armWave);
+      context.stroke();
+      context.lineCap = 'butt';
+      if (fan.flag) {
+        context.strokeStyle = '#e5e7eb';
+        context.lineWidth = 1;
+        context.beginPath();
+        context.moveTo(fan.x + 4, hy + 2);
+        context.lineTo(fan.x + 4, hy - 8 - lift * 2);
+        context.stroke();
+        context.fillStyle = fan.shirt;
+        context.beginPath();
+        context.moveTo(fan.x + 4, hy - 8 - lift * 2);
+        context.lineTo(fan.x + 10, hy - 6 - lift * 2);
+        context.lineTo(fan.x + 4, hy - 4 - lift * 2);
+        context.closePath();
+        context.fill();
+      }
+    }
   }
 
   function drawHud(state, best) {
@@ -723,6 +979,7 @@ export function createRenderer(canvas) {
     context.fillRect(0, 0, canvas.width, canvas.height);
     context.setTransform(view.scale, 0, 0, view.scale, view.x, view.y);
     drawPitch();
+    if (state.phase === 'goal') drawCheer(state);
     for (const p of state.players) drawPlayer(p, state);
     drawBall(state);
     drawParticles(state);

@@ -19,7 +19,7 @@ export const GOAL_PAUSE = 1.8;
 /** 5-a-side: one goalkeeper and four outfield players per team. */
 export const TEAM_SIZE = 5;
 export const PLAYER_R = 16;
-export const BALL_R = 11;
+export const BALL_R = 13;
 
 export const PLAYER = {
   accel: 1900,
